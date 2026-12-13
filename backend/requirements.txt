@@ -1,4 +1,4 @@
-fastapi
-uvicorn
-aiohttp
-websockets
+fastapi==0.167.0
+uvicorn==0.56.0
+aiohttp==3.14.5
+websockets==17.4
