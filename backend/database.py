@@ -5,6 +5,8 @@ from datetime import datetime
 DB_PATH = os.path.join(os.path.dirname(__file__), 'data', 'history.db')
 
 def get_db():
+    # data/ is gitignored, so it doesn't exist on a fresh clone
+    os.makedirs(os.path.dirname(DB_PATH), exist_ok=True)
     conn = sqlite3.connect(DB_PATH, check_same_thread=False)
     conn.row_factory = sqlite3.Row
     return conn
