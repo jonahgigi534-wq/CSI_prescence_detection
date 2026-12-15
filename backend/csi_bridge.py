@@ -12,9 +12,11 @@ Data sources:
 Position is estimated from each node's RSSI by trilateration.
 """
 import asyncio
+import datetime
 import json
 import logging
 import math
+import os
 import time
 from typing import Dict, List, Optional, Set
 
@@ -130,27 +132,42 @@ class CSIBridge:
         self._smoothed_br: float = 0.0
         self._smoothed_hr: float = 0.0
         self._last_csi_broadcast: float = 0.0
-        # Local recording state (used when RuView server is unavailable)
-        self._recording_scenario: Optional[str] = None
-        self._recording_snapshots: List[dict] = []
+        self._csi_buffers: Dict[int, list] = {}
+        # Labeled capture started from the dashboard's Record page. Raw UDP
+        # packets are written as they arrive, in the same format as
+        # scripts/record_udp.py, so scripts/eval.py can replay them.
+        self._capture_file = None
+        self._capture_path: Optional[str] = None
+        self._capture_start = 0.0
+        self._capture_count = 0
 
-    def start_local_recording(self, scenario_id: str):
-        self._recording_scenario = scenario_id
-        self._recording_snapshots = []
-        print(f"[RECORD] Local recording started: {scenario_id}")
+    def start_local_recording(self, label: str, folder: Optional[str] = None) -> str:
+        self.stop_local_recording()
+        folder = folder or os.path.join(os.path.dirname(__file__), "data", "captures")
+        os.makedirs(folder, exist_ok=True)
+        stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
+        self._capture_path = os.path.join(folder, f"{label}-{stamp}.jsonl")
+        self._capture_file = open(self._capture_path, "w", encoding="utf8")
+        self._capture_start = time.time()
+        self._capture_count = 0
+        occupied = label != "empty"
+        header = {
+            "format": "csi-capture/1", "label": label, "source": "dashboard",
+            "day": stamp[:8], "started": datetime.datetime.now().isoformat(timespec="seconds"),
+            # Whole session has one label; end=null means "until the last packet"
+            "segments": [{"start": 0.0, "end": None, "occupied": occupied}],
+        }
+        self._capture_file.write(json.dumps(header) + "\n")
+        print(f"[RECORD] Recording '{label}' to {self._capture_path}")
+        return self._capture_path
 
     def stop_local_recording(self) -> dict:
-        count = len(self._recording_snapshots)
-        scenario = self._recording_scenario
-        # Auto-tune presence threshold from empty-room baseline
-        if scenario == "empty" and count > 0:
-            brs = [s["breathing"] for s in self._recording_snapshots if s["breathing"] > 0]
-            self._empty_room_br_mean = sum(brs) / len(brs) if brs else 0.0
-            print(f"[RECORD] Empty-room baseline: {self._empty_room_br_mean:.2f} BPM breathing avg "
-                  f"(should be ~0 if truly empty)")
-        self._recording_scenario = None
-        print(f"[RECORD] Stopped recording '{scenario}': {count} snapshots saved")
-        return {"scenario": scenario, "snapshots": count}
+        if self._capture_file is None:
+            return {"file": None, "packets": 0}
+        self._capture_file.close()
+        self._capture_file = None
+        print(f"[RECORD] Saved {self._capture_count} packets to {self._capture_path}")
+        return {"file": self._capture_path, "packets": self._capture_count}
 
     def _empty_state(self) -> dict:
         return {
@@ -565,8 +582,6 @@ class CSIBridge:
 
     # --------------------------------------------- direct UDP from firmware
 
-    # Per-node ring buffers for raw CSI amplitude history (presence detection)
-    _csi_buffers: Dict[int, list] = {}
     _CSI_BUFFER_SIZE = 60        # frames to keep (~3 s at 20 Hz)
     _PRESENCE_BASELINE_K = 2.0   # present when metric exceeds (node baseline × K)
     _PRESENCE_ABS_FLOOR = 0.12   # absolute minimum metric to call present (guards collapsed baseline)
@@ -597,6 +612,11 @@ class CSIBridge:
         import struct
         if len(data) < 4:
             return
+        if self._capture_file is not None:
+            rec = {"t": round(time.time() - self._capture_start, 4),
+                   "node": addr[0], "hex": data.hex()}
+            self._capture_file.write(json.dumps(rec) + "\n")
+            self._capture_count += 1
 
         # ESP32 is little-endian: magic 0xC5110001 is stored as bytes 01 00 11 C5
         magic = struct.unpack_from("<I", data, 0)[0]
@@ -780,12 +800,6 @@ class CSIBridge:
             # updates the node's RSSI and the breathing and heart values that
             # are shown while someone is present.
             now = time.time()
-            if self._recording_scenario:
-                self._recording_snapshots.append({
-                    "t": now, "scenario": self._recording_scenario,
-                    "node_id": node_id, "breathing": breathing,
-                    "heart": heart, "rssi": rssi,
-                })
             n.rssi           = float(rssi)
             n.breathing_rate = breathing
             n.heart_rate     = heart
