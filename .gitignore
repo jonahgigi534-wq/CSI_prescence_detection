@@ -13,6 +13,13 @@ venv/
 env/
 *.egg-info/
 backend/data/
+.pytest_cache/
+
+# ---- Captures ----
+# your own recordings, and the full simulated set (regenerate with
+# scripts/simulate_captures.py). data/samples/ is checked in.
+data/captures/
+data/simulated/
 
 # ---- Node / frontend ----
 node_modules/
