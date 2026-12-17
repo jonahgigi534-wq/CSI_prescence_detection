@@ -586,6 +586,9 @@ class CSIBridge:
     _PRESENCE_BASELINE_K = 2.0   # present when metric exceeds (node baseline × K)
     _PRESENCE_ABS_FLOOR = 0.12   # absolute minimum metric to call present (guards collapsed baseline)
     _PRESENCE_HYSTERESIS = 4     # consecutive frames to confirm a presence state change
+    _BASELINE_FALL = 0.10        # fraction of the gap closed per frame when the metric is below the baseline
+    _BASELINE_RISE = 0.002       # ... when above it and the node reports nobody
+    _BASELINE_RISE_OCCUPIED = 0.0002  # ... when above it and the node reports someone (~5 min to adapt)
 
     async def start_udp_receiver(self, port: int = 5005):
         """Listen for UDP packets from ESP32 firmware on the given port."""
@@ -704,15 +707,18 @@ class CSIBridge:
             n = self.nodes[node_id]
 
             # Per-node empty-room baseline. It falls quickly and rises slowly,
-            # so it settles at the node's quiet level and someone in the room
-            # only pulls it up gradually. Once the metric drops after the room
-            # empties, it re-settles within a second or two.
+            # so it settles at the node's quiet level. While the node already
+            # says someone is there it barely rises at all, otherwise it
+            # catches up with a person who stays and they drop out after
+            # 15-20 s. Once the metric drops after the room empties, it
+            # re-settles within a second or two.
             if n.std_baseline <= 0:
                 n.std_baseline = metric
             elif metric < n.std_baseline:
-                n.std_baseline += 0.10 * (metric - n.std_baseline)   # fall fast
+                n.std_baseline += self._BASELINE_FALL * (metric - n.std_baseline)
             else:
-                n.std_baseline += 0.002 * (metric - n.std_baseline)  # rise slow
+                rise = self._BASELINE_RISE_OCCUPIED if n.motion_present else self._BASELINE_RISE
+                n.std_baseline += rise * (metric - n.std_baseline)
 
             # Present when the metric is well above this node's baseline and
             # above an absolute minimum (in case the baseline drifts toward 0).

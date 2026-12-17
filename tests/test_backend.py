@@ -69,8 +69,6 @@ def test_walking_is_detected_quickly(room, capsys):
     assert first < 2.0
 
 
-@pytest.mark.xfail(strict=True, reason="known bug: the baseline creeps up to meet a person who "
-                   "stays in the room, so they drop out after ~15-20 s (docs/RESULTS.md)")
 def test_person_stays_detected_for_a_minute(room, capsys):
     rng, nodes = room
     bridge = CSIBridge()
@@ -78,6 +76,16 @@ def test_person_stays_detected_for_a_minute(room, capsys):
     states = replay(bridge, sim.simulate_session("walking", 60, nodes, rng)[1])
     late = [occ for t, occ in states if t > 45]
     assert sum(late) / len(late) > 0.9
+
+
+def test_room_clears_after_a_long_stay(room, capsys):
+    rng, nodes = room
+    bridge = CSIBridge()
+    replay(bridge, sim.simulate_session("empty", 30, nodes, rng)[1])
+    replay(bridge, sim.simulate_session("walking", 60, nodes, rng)[1])
+    states = replay(bridge, sim.simulate_session("empty", 30, nodes, rng)[1])
+    late = [occ for t, occ in states if t > 10]
+    assert not any(late)
 
 
 def test_recording_writes_a_replayable_capture(tmp_path, room, capsys):
