@@ -7,6 +7,7 @@ import uvicorn
 from database import init_db, get_today_history
 from logger import logger_instance
 from csi_bridge import bridge
+from origin_guard import OriginGuard
 
 
 @asynccontextmanager
@@ -26,11 +27,11 @@ app = FastAPI(title="PresenceApp API", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
+    allow_origins=["*"],  # OriginGuard has already turned away other websites
     allow_methods=["*"],
     allow_headers=["*"],
 )
+app.add_middleware(OriginGuard)
 
 
 # ---------------------------------------------------------------- WebSocket
