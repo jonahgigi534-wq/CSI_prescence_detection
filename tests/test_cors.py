@@ -8,6 +8,7 @@ from origin_guard import is_local_origin
 
 OTHER_SITE = {"Origin": "https://example.com"}
 DASHBOARD = {"Origin": "http://localhost:5173"}
+OTHER_DEVICE = {"Origin": "http://192.168.1.20:8080"}
 
 
 @pytest.fixture
@@ -47,3 +48,10 @@ def test_dashboard_and_scripts_still_work(client, headers):
     assert client.get("/api/v1/nodes", headers=headers).status_code == 200
     with client.websocket_connect("/ws/sensing", headers=headers) as ws:
         assert ws.receive_json()["type"] == "sensing_update"
+
+
+def test_devices_on_the_network_can_read_responses(client):
+    r = client.get("/api/v1/nodes", headers=OTHER_DEVICE)
+    assert r.status_code == 200
+    assert r.headers["access-control-allow-origin"] == "*"
+    assert "access-control-allow-origin" not in client.get("/api/v1/nodes", headers=OTHER_SITE).headers
