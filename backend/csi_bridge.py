@@ -147,8 +147,14 @@ class CSIBridge:
         folder = folder or os.path.join(os.path.dirname(__file__), "data", "captures")
         os.makedirs(folder, exist_ok=True)
         stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
-        self._capture_path = os.path.join(folder, f"{label}-{stamp}.jsonl")
-        self._capture_file = open(self._capture_path, "w", encoding="utf8")
+        # Never overwrite: two takes of one label can start in the same second
+        path = os.path.join(folder, f"{label}-{stamp}.jsonl")
+        take = 2
+        while os.path.exists(path):
+            path = os.path.join(folder, f"{label}-{stamp}-{take}.jsonl")
+            take += 1
+        self._capture_path = path
+        self._capture_file = open(path, "x", encoding="utf8")
         self._capture_start = time.time()
         self._capture_count = 0
         occupied = label != "empty"
