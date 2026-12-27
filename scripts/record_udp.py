@@ -27,6 +27,21 @@ from capture import write_capture  # noqa: E402
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
+def receive(sock, start, end):
+    """Collect packets until end. Ctrl+C stops early and keeps what arrived."""
+    packets = []
+    try:
+        while time.time() < end:
+            try:
+                data, addr = sock.recvfrom(4096)
+            except socket.timeout:
+                continue
+            packets.append((time.time() - start, addr[0], data))
+    except KeyboardInterrupt:
+        print("Stopped early, saving what was recorded.")
+    return packets
+
+
 def main():
     ap = argparse.ArgumentParser(description="Record labeled CSI captures from the nodes.")
     ap.add_argument("--label", required=True, choices=("empty", "still", "walking", "enter_leave"))
@@ -54,15 +69,9 @@ def main():
         print("Room should be empty now. Press Enter when someone enters or leaves.")
         threading.Thread(target=watch_keys, daemon=True).start()
 
-    packets = []
     end = start + args.minutes * 60
     print(f"Recording '{args.label}' for {args.minutes} min on UDP {args.port}...")
-    while time.time() < end:
-        try:
-            data, addr = sock.recvfrom(4096)
-        except socket.timeout:
-            continue
-        packets.append((time.time() - start, addr[0], data))
+    packets = receive(sock, start, end)
     duration = time.time() - start
 
     state = args.label in ("still", "walking")
