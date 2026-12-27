@@ -1,4 +1,3 @@
-import time
 import threading
 from database import log_presence
 from csi_bridge import bridge
@@ -10,15 +9,18 @@ class PollingLogger:
     def __init__(self):
         self.running = False
         self.thread = None
+        self._wake = threading.Event()
 
     def start(self):
         if not self.running:
             self.running = True
+            self._wake.clear()
             self.thread = threading.Thread(target=self._poll_loop, daemon=True)
             self.thread.start()
 
     def stop(self):
         self.running = False
+        self._wake.set()  # end the wait between polls right away
         if self.thread:
             self.thread.join()
 
@@ -33,7 +35,7 @@ class PollingLogger:
                 log_presence(is_occupied, active_nodes, motion_level)
             except Exception as e:
                 print(f"Logger poll error: {e}")
-            time.sleep(POLL_INTERVAL)
+            self._wake.wait(POLL_INTERVAL)
 
 
 logger_instance = PollingLogger()
