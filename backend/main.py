@@ -4,17 +4,17 @@ import uvicorn
 from database import init_db, get_today_history
 from logger import logger_instance
 from csi_bridge import bridge
+from origin_guard import OriginGuard
 
 app = FastAPI(title="PresenceApp API")
 
 app.add_middleware(
     CORSMiddleware,
-    # The dashboard reaches the API through Vite's proxy, so other sites have
-    # no reason to read presence data or start recordings.
     allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
     allow_methods=["*"],
     allow_headers=["*"],
 )
+app.add_middleware(OriginGuard)
 
 
 @app.on_event("startup")
