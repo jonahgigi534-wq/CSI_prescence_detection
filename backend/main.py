@@ -1,5 +1,6 @@
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 import uvicorn
 from database import init_db, get_today_history
 from logger import logger_instance
@@ -67,10 +68,13 @@ def get_nodes():
 
 @app.post("/api/v1/recording/start")
 async def start_recording(request: Request):
-    body = await request.json()
-    label = str(body.get("id", "unlabeled"))
+    try:
+        body = await request.json()
+    except ValueError:
+        return JSONResponse({"error": "request body must be JSON"}, status_code=400)
+    label = body.get("id") if isinstance(body, dict) else None
     if label not in ("empty", "still", "walking"):
-        return {"error": f"unknown label '{label}'"}
+        return JSONResponse({"error": f"unknown label '{label}'"}, status_code=400)
     path = bridge.start_local_recording(label)
     return {"message": f"Recording {label}", "file": path}
 
