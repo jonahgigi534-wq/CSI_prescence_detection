@@ -38,3 +38,23 @@ def test_messages_from_ruview_are_left_alone():
     asyncio.run(bridge._broadcast(message))
     asyncio.run(bridge._clear_if_nodes_silent())
     assert bridge.get_latest() is message
+
+
+def test_starting_the_bridge_starts_the_check(monkeypatch):
+    bridge, node = occupied_bridge()
+    node.last_update = time.time() - 60
+
+    async def no_ruview():
+        pass
+
+    monkeypatch.setattr(bridge, "_run_loop", no_ruview)
+
+    async def run():
+        await bridge.start()
+        await asyncio.sleep(0.05)
+        bridge.running = False
+        for task in bridge._tasks:
+            task.cancel()
+
+    asyncio.run(run())
+    assert bridge.get_latest()["classification"]["is_occupied"] is False
