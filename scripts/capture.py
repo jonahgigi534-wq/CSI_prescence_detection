@@ -15,6 +15,7 @@ end of the capture). "source" is "dashboard", "record_udp" or "simulated".
 import gzip
 import json
 import os
+import sys
 
 FORMAT = "csi-capture/1"
 
@@ -42,9 +43,18 @@ def read_capture(path):
             raise ValueError(f"{path}: not a {FORMAT} file")
         packets = []
         for line in f:
-            if line.strip():
+            if not line.strip():
+                continue
+            try:
                 p = json.loads(line)
-                packets.append((p["t"], p["node"], bytes.fromhex(p["hex"])))
+            except json.JSONDecodeError:
+                # A crash mid-write leaves half a line at the very end. Anything
+                # after it means the file is damaged, not just cut short.
+                if f.read().strip():
+                    raise
+                print(f"{path}: ignoring an incomplete last line", file=sys.stderr)
+                break
+            packets.append((p["t"], p["node"], bytes.fromhex(p["hex"])))
     return header, packets
 
 
