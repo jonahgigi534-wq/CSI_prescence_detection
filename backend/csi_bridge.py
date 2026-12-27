@@ -441,6 +441,8 @@ class CSIBridge:
 
     def stop(self):
         self.running = False
+        # Close an unfinished capture so its buffered packets reach the disk
+        self.stop_local_recording()
 
     async def _run_loop(self):
         while self.running:
