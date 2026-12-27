@@ -548,18 +548,25 @@ class CSIBridge:
                                     raw = await r.json()
                                     nodes = raw if isinstance(raw, list) else raw.get("nodes", [])
                                     # Merge into our node state
-                                    for n in nodes:
-                                        nid = n.get("node_id", n.get("id", 0))
-                                        if nid not in self.nodes:
-                                            self.nodes[nid] = NodeState(nid)
-                                        self.nodes[nid].rssi = n.get("rssi", -80)
-                                        self.nodes[nid].presence = n.get("status") == "active"
-                                        self.nodes[nid].last_update = time.time()
+                                    self._merge_ruview_nodes(nodes)
                                     break
                         except Exception:
                             continue
 
                 await asyncio.sleep(1)
+
+    def _merge_ruview_nodes(self, nodes: list) -> None:
+        """Copy a RuView node list into our node state.
+
+        "status" says whether a node is online, not whether it sees anyone,
+        so it must not be used as presence.
+        """
+        for n in nodes:
+            nid = n.get("node_id", n.get("id", 0))
+            state = self.nodes.setdefault(nid, NodeState(nid))
+            state.rssi = n.get("rssi", -80)
+            state.presence = bool(n.get("presence", False))
+            state.last_update = time.time()
 
     def _transform_rest_response(self, data: dict) -> Optional[dict]:
         """Transform a RuView REST response to sensing_update format."""
