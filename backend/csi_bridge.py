@@ -12,6 +12,7 @@ Data sources:
 Position is estimated from each node's RSSI by trilateration.
 """
 import asyncio
+import copy
 import datetime
 import json
 import logging
@@ -391,7 +392,7 @@ class CSIBridge:
             return None
 
         state_str = new_state.get("state", "")
-        current = dict(self._latest)
+        current = copy.deepcopy(self._latest)  # don't edit the message already sent out
 
         def to_float(s):
             try:
@@ -429,6 +430,10 @@ class CSIBridge:
                     "heart_rate": current["vital_signs"]["heart_rate"],
                     "keypoints": [],
                 }]
+        else:
+            # Lights, doors and so on. Passing the current state along again
+            # would hide that it came from our own nodes (_clear_if_nodes_silent).
+            return None
 
         return current
 
