@@ -597,9 +597,14 @@ class CSIBridge:
         class Protocol(asyncio.DatagramProtocol):
             def __init__(self, bridge):
                 self.bridge = bridge
+                # The loop only keeps weak references to tasks, so hold them
+                # here or a packet could be garbage collected half-handled.
+                self.tasks = set()
 
             def datagram_received(self, data, addr):
-                loop.create_task(self.bridge._handle_udp(data, addr))
+                task = loop.create_task(self.bridge._handle_udp(data, addr))
+                self.tasks.add(task)
+                task.add_done_callback(self.tasks.discard)
 
         try:
             await loop.create_datagram_endpoint(
