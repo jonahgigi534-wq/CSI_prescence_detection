@@ -1,3 +1,5 @@
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
@@ -6,7 +8,21 @@ from database import init_db, get_today_history
 from logger import logger_instance
 from csi_bridge import bridge
 
-app = FastAPI(title="PresenceApp API")
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    init_db()
+    logger_instance.start()
+    await bridge.start()
+    await bridge.start_udp_receiver(port=5005)
+    try:
+        yield
+    finally:
+        logger_instance.stop()
+        bridge.stop()
+
+
+app = FastAPI(title="PresenceApp API", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
@@ -15,20 +31,6 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
-
-
-@app.on_event("startup")
-async def startup_event():
-    init_db()
-    logger_instance.start()
-    await bridge.start()
-    await bridge.start_udp_receiver(port=5005)
-
-
-@app.on_event("shutdown")
-def shutdown_event():
-    logger_instance.stop()
-    bridge.stop()
 
 
 # ---------------------------------------------------------------- WebSocket
