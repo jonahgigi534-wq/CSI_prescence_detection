@@ -133,6 +133,7 @@ class CSIBridge:
         self._smoothed_hr: float = 0.0
         self._last_csi_broadcast: float = 0.0
         self._csi_buffers: Dict[int, list] = {}
+        self._node_message: Optional[dict] = None  # last update built from our own nodes
         # Labeled capture started from the dashboard's Record page. Raw UDP
         # packets are written as they arrive, in the same format as
         # scripts/record_udp.py, so scripts/eval.py can replay them.
@@ -296,13 +297,34 @@ class CSIBridge:
             # Reset EMA when room is empty so it starts fresh on re-entry
             self._pos_ema.pop("person_0", None)
 
-        return {
+        self._node_message = {
             "type": "sensing_update",
             "persons": persons,
             "vital_signs": {"breathing_rate": breathing, "heart_rate": heart},
             "classification": {"motion_level": round(motion, 3), "is_occupied": is_present},
             "nodes": [n.to_dict() for n in active.values()],
         }
+        return self._node_message
+
+    async def _clear_if_nodes_silent(self) -> None:
+        """Stop reporting an occupied room once every node has gone quiet.
+
+        Updates are only built when a packet arrives, so if the nodes lose
+        power or WiFi the last "occupied" message would otherwise stay current
+        forever. Messages from a RuView server are left alone.
+        """
+        if self._latest is not self._node_message:
+            return
+        if not self._latest["classification"]["is_occupied"]:
+            return
+        if any(n.is_active for n in self.nodes.values()):
+            return
+        await self._broadcast(self._build_sensing_update())
+
+    async def _watch_nodes(self) -> None:
+        while self.running:
+            await self._clear_if_nodes_silent()
+            await asyncio.sleep(1)
 
     # ----------------------------------------------- message parsers
 
@@ -437,7 +459,8 @@ class CSIBridge:
 
     async def start(self):
         self.running = True
-        asyncio.create_task(self._run_loop())
+        self._tasks = [asyncio.create_task(self._run_loop()),
+                       asyncio.create_task(self._watch_nodes())]
 
     def stop(self):
         self.running = False
