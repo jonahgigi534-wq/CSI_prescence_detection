@@ -9,8 +9,9 @@ app = FastAPI(title="PresenceApp API")
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
+    # The dashboard reaches the API through Vite's proxy, so other sites have
+    # no reason to read presence data or start recordings.
+    allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
     allow_methods=["*"],
     allow_headers=["*"],
 )
