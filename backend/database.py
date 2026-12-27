@@ -1,6 +1,6 @@
 import sqlite3
 import os
-from datetime import datetime
+from datetime import datetime, timedelta
 
 DB_PATH = os.path.join(os.path.dirname(__file__), 'data', 'history.db')
 
@@ -24,6 +24,10 @@ def init_db():
             motion_level REAL
         )
     ''')
+    cursor.execute('''
+        CREATE INDEX IF NOT EXISTS idx_presence_logs_timestamp
+        ON presence_logs (timestamp)
+    ''')
     conn.commit()
     conn.close()
 
@@ -40,13 +44,15 @@ def log_presence(is_occupied, active_nodes, motion_level):
 def get_today_history():
     conn = get_db()
     cursor = conn.cursor()
-    today_prefix = datetime.now().strftime('%Y-%m-%d')
+    # ISO timestamps sort as text, so a range can use the index (LIKE can't)
+    today = datetime.now().date()
+    tomorrow = today + timedelta(days=1)
     cursor.execute('''
         SELECT timestamp, is_occupied, active_nodes, motion_level
         FROM presence_logs
-        WHERE timestamp LIKE ?
+        WHERE timestamp >= ? AND timestamp < ?
         ORDER BY timestamp ASC
-    ''', (today_prefix + '%',))
+    ''', (today.isoformat(), tomorrow.isoformat()))
     rows = cursor.fetchall()
     conn.close()
     return [dict(row) for row in rows]
