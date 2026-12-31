@@ -50,7 +50,9 @@ The reasons are physical:
 
 ## Position
 
-Each node's RSSI goes through a log-distance path-loss model (-40 dBm at 1 m, exponent 3.0) to get a distance. With two nodes the backend intersects the two circles; with three or more it takes an inverse-distance weighted average of the node positions. The result is smoothed twice: an exponential moving average in the backend (weight 0.15) and a Kalman filter on each axis in the browser. Accuracy is around 1-2 m.
+Each node's RSSI goes through a log-distance path-loss model (-40 dBm at 1 m, exponent 3.0) to get a distance. With two nodes the backend intersects the two circles; with three or more it takes an inverse-distance weighted average of the node positions. The result is smoothed twice: an exponential moving average in the backend (weight 0.15) and a Kalman filter on each axis in the browser.
+
+This doesn't locate the person. The signal a node measures comes from the router, not the person, so its strength mostly says how far the node is from the router. An earlier version of these notes gave an accuracy of 1-2 m, which was never measured.
 
 ## The pre-trained model
 
@@ -74,7 +76,7 @@ Roughly from cheapest to most expensive:
 - Lock every node to one WiFi channel. It's free, and it's the most likely fix for the false re-triggers.
 - Recover usable CSI phase in software: multiply each subcarrier by the complex conjugate of its neighbour to cancel the timing offset, then remove the remaining linear trend across subcarriers. That could make breathing detection work for someone sitting still.
 - Estimate the breathing rate from a spectrum (an FFT peak, or MUSIC) over 30-60 seconds instead of counting zero crossings.
-- Add nodes (about $9 per ESP32-S3) for better coverage and position.
+- Add nodes (about $9 per ESP32-S3) for better coverage.
 - Add a 60 GHz mmWave radar such as the Seeed MR60BHA2 (around $20) for breathing and heart rate. The firmware already defines a packet that merges mmWave and CSI vitals (`0xC5110004`). This is the realistic route to a usable heart rate.
 - Use a WiFi card that reports CSI from several antennas, such as an Intel 5300 with the Linux 802.11n CSI Tool. Several antennas give an angle of arrival, which is what a precise position needs.
 - Train a model to map CSI to position. A camera would only be needed while collecting the training data, to record where the person was actually standing.
